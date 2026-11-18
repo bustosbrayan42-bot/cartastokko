@@ -24,8 +24,9 @@ import {
 import { resolveImageUrl } from '../utils/imageHelper';
 import {
   getRealCalendarInfo,
-  checkDailyClaimedStatus,
+  checkDailyClaimDetails,
   claimDailyReward,
+  claimTokkiiPassExtraReward,
   checkUserTokkiiPassPremium,
   type DailyRewardItem,
   type TokkiiPassPremiumStatus
@@ -49,6 +50,8 @@ export const DailyLoginView: React.FC<DailyLoginViewProps> = ({
 }) => {
   const calendarInfo = getRealCalendarInfo();
   const [isClaimedToday, setIsClaimedToday] = useState<boolean>(false);
+  const [isPremiumClaimToday, setIsPremiumClaimToday] = useState<boolean>(false);
+  const [isClaimingExtra, setIsClaimingExtra] = useState<boolean>(false);
   const [isRouletteModalOpen, setIsRouletteModalOpen] = useState<boolean>(false);
   const [isDirectModalOpen, setIsDirectModalOpen] = useState<boolean>(false);
   const [isLoadingStatus, setIsLoadingStatus] = useState<boolean>(true);
@@ -171,8 +174,9 @@ export const DailyLoginView: React.FC<DailyLoginViewProps> = ({
   const updateClaimStatus = async () => {
     try {
       setIsLoadingStatus(true);
-      const claimed = await checkDailyClaimedStatus(userProfile?.id, dateKey);
-      setIsClaimedToday(claimed);
+      const claimDetails = await checkDailyClaimDetails(userProfile?.id, dateKey);
+      setIsClaimedToday(claimDetails.isClaimed);
+      setIsPremiumClaimToday(claimDetails.isPremiumClaim);
 
       if (userProfile?.id) {
         const pStatus = await checkUserTokkiiPassPremium(userProfile.id);
@@ -191,7 +195,28 @@ export const DailyLoginView: React.FC<DailyLoginViewProps> = ({
 
   const handleRewardClaimedFromRoulette = (_item: DailyRewardItem) => {
     setIsClaimedToday(true);
+    setIsPremiumClaimToday(premiumStatus.isPremium);
     onSuccessClaimPack();
+  };
+
+  // Extra TokkiiPass claim handler (si ya reclamó antes de tener el pase activo)
+  const handleClaimExtraReward = async () => {
+    if (!userProfile?.id || isClaimingExtra || isPremiumClaimToday) return;
+
+    try {
+      setIsClaimingExtra(true);
+      const res = await claimTokkiiPassExtraReward(userProfile.id, dateKey);
+      if (res.success) {
+        setIsPremiumClaimToday(true);
+        setLastClaimResult({ isPremium: true, premiumBonusText: res.bonusText });
+        setIsDirectModalOpen(true);
+        onSuccessClaimPack();
+      }
+    } catch (err) {
+      console.error('Error claiming TokkiiPass extra reward:', err);
+    } finally {
+      setIsClaimingExtra(false);
+    }
   };
 
   // Direct claim handler (Lunes, Martes, Jueves, Viernes, Domingo, o Fin de Mes)
@@ -462,25 +487,48 @@ export const DailyLoginView: React.FC<DailyLoginViewProps> = ({
         {/* BUTTON: PROBAR SUERTE / RECLAMAR SOBRE (RIGHT BELOW CENTER DAY) */}
         <div className="flex flex-col items-center justify-center pt-2">
           {isClaimedToday ? (
-            <div className="flex flex-col items-center gap-3">
-              <div
-                className={`flex items-center gap-2.5 px-6 py-3.5 rounded-2xl border text-xs sm:text-sm font-bold shadow-lg ${
-                  premiumStatus.isPremium
-                    ? 'bg-amber-950/60 border-amber-500/60 text-amber-300 shadow-amber-500/20'
-                    : 'bg-emerald-950/60 border-emerald-500/50 text-emerald-300'
-                }`}
-              >
-                {premiumStatus.isPremium ? (
-                  <Crown className="w-5 h-5 text-amber-400 fill-current shrink-0" />
-                ) : (
-                  <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-                )}
-                <span>
-                  {premiumStatus.isPremium
-                    ? '¡Ya reclamaste tus recompensas dobles de hoy! Vuelve mañana por más.'
-                    : '¡Ya reclamaste tu TokkiiPass de hoy! Vuelve mañana para tu próxima recompensa.'}
-                </span>
-              </div>
+            <div className="flex flex-col items-center gap-3 w-full max-w-md">
+              {/* Si ya reclamó la diaria pero ahora tiene TokkiiPass activo y aún no se cobró la recompensa extra */}
+              {premiumStatus.isPremium && !isPremiumClaimToday ? (
+                <div className="w-full bg-gradient-to-r from-amber-500/25 via-yellow-500/15 to-amber-500/25 border-2 border-amber-400 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left shadow-lg shadow-amber-500/20">
+                  <div>
+                    <div className="text-amber-300 font-black text-sm flex items-center gap-1.5 justify-center sm:justify-start">
+                      <Crown className="w-4 h-4 text-amber-400 fill-current" />
+                      <span>¡Recompensa Extra de TokkiiPass!</span>
+                    </div>
+                    <p className="text-xs text-amber-200/90 mt-0.5">
+                      Activaste TokkiiPass hoy: ¡reclama tu recompensa extra de hoy ahora!
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleClaimExtraReward}
+                    disabled={isClaimingExtra}
+                    className="bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-black text-xs px-5 py-2.5 rounded-xl shadow-md hover:scale-105 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+                  >
+                    {isClaimingExtra ? 'Reclamando...' : '👑 Reclamar Extra'}
+                  </button>
+                </div>
+              ) : (
+                <div
+                  className={`flex items-center gap-2.5 px-6 py-3.5 rounded-2xl border text-xs sm:text-sm font-bold shadow-lg ${
+                    premiumStatus.isPremium
+                      ? 'bg-amber-950/60 border-amber-500/60 text-amber-300 shadow-amber-500/20'
+                      : 'bg-emerald-950/60 border-emerald-500/50 text-emerald-300'
+                  }`}
+                >
+                  {premiumStatus.isPremium ? (
+                    <Crown className="w-5 h-5 text-amber-400 fill-current shrink-0" />
+                  ) : (
+                    <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+                  )}
+                  <span>
+                    {premiumStatus.isPremium
+                      ? '¡Ya reclamaste tus recompensas dobles de hoy! Vuelve mañana por más.'
+                      : '¡Ya reclamaste tu TokkiiPass de hoy! Vuelve mañana para tu próxima recompensa.'}
+                  </span>
+                </div>
+              )}
 
               <button
                 type="button"

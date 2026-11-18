@@ -266,9 +266,9 @@ export const checkDailyClaimedStatus = async (
       const cardTag = `DAILY_LOGIN:${key}`;
       const { data, error } = await supabaseAuth
         .from('user_cards')
-        .select('id')
+        .select('id, source')
         .eq('user_id', userId)
-        .eq('source', 'daily_login')
+        .in('source', ['daily_login', 'daily_login_premium'])
         .eq('card_id', cardTag)
         .maybeSingle();
 
@@ -282,6 +282,110 @@ export const checkDailyClaimedStatus = async (
   }
 
   return false;
+};
+
+/**
+ * Check detailed claim info: whether it was claimed and if TokkiiPass premium was already applied
+ */
+export const checkDailyClaimDetails = async (
+  userId?: string | null,
+  dateKey?: string
+): Promise<{ isClaimed: boolean; isPremiumClaim: boolean }> => {
+  const key = dateKey || getRealCalendarInfo().dateKey;
+  if (!userId) {
+    const guestLocal = localStorage.getItem(`tokkii_daily_login_guest_${key}`);
+    return { isClaimed: guestLocal === 'true', isPremiumClaim: false };
+  }
+
+  try {
+    const cardTag = `DAILY_LOGIN:${key}`;
+    const { data, error } = await supabaseAuth
+      .from('user_cards')
+      .select('id, source')
+      .eq('user_id', userId)
+      .in('source', ['daily_login', 'daily_login_premium'])
+      .eq('card_id', cardTag)
+      .maybeSingle();
+
+    if (!error && data) {
+      localStorage.setItem(`tokkii_daily_login_${userId}_${key}`, 'true');
+      return { isClaimed: true, isPremiumClaim: data.source === 'daily_login_premium' };
+    }
+  } catch (err) {
+    console.warn('Error checking daily claim details in Supabase:', err);
+  }
+
+  const local = localStorage.getItem(`tokkii_daily_login_${userId}_${key}`);
+  return { isClaimed: local === 'true', isPremiumClaim: false };
+};
+
+/**
+ * Claim the TokkiiPass extra reward if user previously claimed their daily login without premium
+ */
+export const claimTokkiiPassExtraReward = async (
+  userId: string,
+  dateKey?: string
+): Promise<{ success: boolean; bonusText?: string; error?: string }> => {
+  if (!userId) return { success: false, error: 'Usuario no autenticado' };
+
+  const key = dateKey || getRealCalendarInfo().dateKey;
+  const cardTag = `DAILY_LOGIN:${key}`;
+
+  try {
+    const pStatus = await checkUserTokkiiPassPremium(userId);
+    if (!pStatus.isPremium) {
+      return { success: false, error: 'No tienes TokkiiPass Premium activo.' };
+    }
+
+    const { data: claimRow, error: claimErr } = await supabaseAuth
+      .from('user_cards')
+      .select('id, source')
+      .eq('user_id', userId)
+      .eq('card_id', cardTag)
+      .maybeSingle();
+
+    if (claimErr || !claimRow) {
+      return { success: false, error: 'Aún no has reclamado la recompensa diaria de hoy.' };
+    }
+
+    if (claimRow.source === 'daily_login_premium') {
+      return { success: false, error: 'Ya recibiste tu recompensa extra de TokkiiPass hoy.' };
+    }
+
+    const todayObj = new Date();
+    const isSunday = todayObj.getDay() === 0;
+    const totalDaysInMonth = new Date(todayObj.getFullYear(), todayObj.getMonth() + 1, 0).getDate();
+    const isMonthEnd = todayObj.getDate() === totalDaysInMonth;
+    const dayOfWeek = todayObj.getDay();
+
+    let bonusText = '';
+    if (isSunday) {
+      await grantPackToUser(userId, 'pack_5', 5);
+      bonusText = '¡TokkiiPass Premium: +5 Sobres Legendarios (5 Cartas) del Domingo!';
+    } else if (isMonthEnd) {
+      await grantPackToUser(userId, 'pack_5', 1);
+      bonusText = '¡TokkiiPass Premium: +1 Sobre Legendario (5 Cartas) Duplicado de Fin de Mes!';
+    } else if (dayOfWeek === 5) {
+      await grantPackToUser(userId, 'pack_3', 1);
+      bonusText = '¡TokkiiPass Premium: +1 Sobre Estándar (3 Cartas) Duplicado del Viernes!';
+    } else if (dayOfWeek === 3 || dayOfWeek === 6) {
+      await grantPackToUser(userId, 'pack_3', 1);
+      bonusText = '¡TokkiiPass Premium: +1 Sobre Estándar (3 Cartas) Duplicado de la Ruleta!';
+    } else {
+      await grantPackToUser(userId, 'pack_1', 1);
+      bonusText = '¡TokkiiPass Premium: +1 Sobre Básico (1 Carta) Duplicado!';
+    }
+
+    await supabaseAuth
+      .from('user_cards')
+      .update({ source: 'daily_login_premium' })
+      .eq('id', claimRow.id);
+
+    return { success: true, bonusText };
+  } catch (err: any) {
+    console.error('Error claiming TokkiiPass extra reward:', err);
+    return { success: false, error: err?.message || 'Error al reclamar recompensa extra' };
+  }
 };
 
 /**
