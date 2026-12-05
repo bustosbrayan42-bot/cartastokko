@@ -44,7 +44,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   isLoggingIn = false,
   onOpenRedeemModal,
 }) => {
-  const totalPacks = (userPacks?.pack_1 || 0) + (userPacks?.pack_3 || 0) + (userPacks?.pack_5 || 0);
+  const totalPacks = (userPacks?.pack_1 || 0) + (userPacks?.pack_3 || 0) + (userPacks?.pack_5 || 0) + (userPacks?.pack_golden || 0);
 
   const getPremiumDaysRemaining = (expiresAt?: string | null): number => {
     if (!expiresAt) return 0;

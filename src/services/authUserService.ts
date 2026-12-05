@@ -130,6 +130,7 @@ export const fetchUserPacks = async (userId: string): Promise<UserPacksCount> =>
     pack_1: 0,
     pack_3: 0,
     pack_5: 0,
+    pack_golden: 0,
   };
 
   try {
@@ -143,6 +144,7 @@ export const fetchUserPacks = async (userId: string): Promise<UserPacksCount> =>
         if (row.pack_type === 'pack_1') counts.pack_1 = Number(row.quantity || 0);
         if (row.pack_type === 'pack_3') counts.pack_3 = Number(row.quantity || 0);
         if (row.pack_type === 'pack_5') counts.pack_5 = Number(row.quantity || 0);
+        if (row.pack_type === 'pack_golden') counts.pack_golden = Number(row.quantity || 0);
       });
     } else {
       // Ensure initial records exist
@@ -168,7 +170,7 @@ export const fetchUserPacks = async (userId: string): Promise<UserPacksCount> =>
  */
 export const deductUserPack = async (
   userId: string,
-  packType: 'pack_1' | 'pack_3' | 'pack_5'
+  packType: 'pack_1' | 'pack_3' | 'pack_5' | 'pack_golden'
 ): Promise<boolean> => {
   // First check current quantity
   const { data, error } = await supabaseAuth

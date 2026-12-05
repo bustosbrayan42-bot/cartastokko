@@ -21,7 +21,7 @@ export interface UserCardItem {
 export interface UserPackItem {
   id: string;
   user_id: string;
-  pack_type: 'pack_1' | 'pack_3' | 'pack_5';
+  pack_type: 'pack_1' | 'pack_3' | 'pack_5' | 'pack_golden';
   quantity: number;
   updated_at: string;
 }
@@ -30,4 +30,5 @@ export interface UserPacksCount {
   pack_1: number;
   pack_3: number;
   pack_5: number;
+  pack_golden: number;
 }

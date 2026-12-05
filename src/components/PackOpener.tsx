@@ -15,7 +15,7 @@ interface PackOpenerProps {
   userProfile?: UserProfile | null;
   userPacks?: UserPacksCount;
   userOwnedCardIds?: Set<string>;
-  onOpenUserPack?: (packType: 'pack_1' | 'pack_3' | 'pack_5', cards: CardData[]) => Promise<boolean>;
+  onOpenUserPack?: (packType: 'pack_1' | 'pack_3' | 'pack_5' | 'pack_golden', cards: CardData[]) => Promise<boolean>;
   onLoginTwitch?: () => void;
   onOpenRedeemModal?: () => void;
   onGoldenEpicRevealed?: (card: CardData) => void;
@@ -33,7 +33,7 @@ export const PackOpener: React.FC<PackOpenerProps> = ({
   onOpenRedeemModal,
   onGoldenEpicRevealed,
 }) => {
-  const [packCardCount, setPackCardCount] = useState<number>(3);
+  const [packSize, setPackSize] = useState<1 | 3 | 5>(3);
   const [animState, setAnimState] = useState<'unopened' | 'tearing' | 'sliding' | 'revealing'>('unopened');
   const [pulledCards, setPulledCards] = useState<CardData[]>([]);
   const [revealedCards, setRevealedCards] = useState<boolean[]>([]);
@@ -52,27 +52,36 @@ export const PackOpener: React.FC<PackOpenerProps> = ({
     return () => clearTimeouts();
   }, []);
 
-  const currentPackType: 'pack_1' | 'pack_3' | 'pack_5' =
-    packCardCount === 1 ? 'pack_1' : packCardCount === 3 ? 'pack_3' : 'pack_5';
-  const availablePackCount = userPacks ? userPacks[currentPackType] : 0;
+  // Los sobres dorados (pack_golden) se muestran y cuentan como sobres normales de 5 cartas (sorpresa)
+  const goldenPacksAvailable = userPacks?.pack_golden || 0;
+  const pack5CombinedCount = (userPacks?.pack_5 || 0) + goldenPacksAvailable;
+  const availablePackCount = userPacks
+    ? packSize === 1
+      ? userPacks.pack_1 || 0
+      : packSize === 3
+      ? userPacks.pack_3 || 0
+      : pack5CombinedCount
+    : 0;
+
+  const getRandomStandardCard = () => {
+    const standardPool = cards.filter((c) => c.rarity !== 'golden_epic');
+    const pool = standardPool.length > 0 ? standardPool : cards;
+    return pool[Math.floor(Math.random() * pool.length)];
+  };
 
   const getRandomCard = () => {
     // Si el sobre es de 1 o 3 cartas, nunca salen cartas de rareza golden_epic
-    if (packCardCount < 5) {
-      const nonGolden = cards.filter((c) => c.rarity !== 'golden_epic');
-      const pool = nonGolden.length > 0 ? nonGolden : cards;
-      return pool[Math.floor(Math.random() * pool.length)];
+    if (packSize < 5) {
+      return getRandomStandardCard();
     }
 
-    // Para sobres de 5 cartas: probabilidad de 1 en 1.000 (0.1%)
+    // Para sobres normales de 5 cartas: probabilidad de 1 en 1.000 (0.1%)
     const goldenPool = cards.filter((c) => c.rarity === 'golden_epic');
     if (goldenPool.length > 0 && Math.random() < 0.001) {
       return goldenPool[Math.floor(Math.random() * goldenPool.length)];
     }
 
-    const standardPool = cards.filter((c) => c.rarity !== 'golden_epic');
-    const pool = standardPool.length > 0 ? standardPool : cards;
-    return pool[Math.floor(Math.random() * pool.length)];
+    return getRandomStandardCard();
   };
 
   const handleOpenPack = () => {
@@ -85,7 +94,7 @@ export const PackOpener: React.FC<PackOpenerProps> = ({
 
     // Check inventory
     if (availablePackCount <= 0) {
-      setErrorMessage(`No tienes sobres de ${packCardCount} ${packCardCount === 1 ? 'carta' : 'cartas'} disponibles.`);
+      setErrorMessage(`No tienes sobres de ${packSize} ${packSize === 1 ? 'carta' : 'cartas'} disponibles.`);
       setTimeout(() => setErrorMessage(null), 4000);
       return;
     }
@@ -94,9 +103,35 @@ export const PackOpener: React.FC<PackOpenerProps> = ({
     setErrorMessage(null);
     setPackId((prev) => prev + 1);
 
+    // Si abre un sobre de 5 cartas y tiene un sobre dorado sorpresa pendiente, se consume ese sobre
+    const useSurpriseGoldenPack = packSize === 5 && goldenPacksAvailable > 0;
+    const packTypeToDeduct: 'pack_1' | 'pack_3' | 'pack_5' | 'pack_golden' =
+      packSize === 1
+        ? 'pack_1'
+        : packSize === 3
+        ? 'pack_3'
+        : useSurpriseGoldenPack
+        ? 'pack_golden'
+        : 'pack_5';
+
     const newPulled: CardData[] = [];
-    for (let i = 0; i < packCardCount; i++) {
-      newPulled.push(getRandomCard());
+    if (useSurpriseGoldenPack) {
+      const goldenPool = cards.filter((c) => c.rarity === 'golden_epic');
+      const goldenCard =
+        goldenPool.length > 0
+          ? goldenPool[Math.floor(Math.random() * goldenPool.length)]
+          : getRandomStandardCard();
+
+      // 4 cartas normales + 1 carta dorada garantizada en una posición aleatoria del sobre de 5
+      for (let i = 0; i < 4; i++) {
+        newPulled.push(getRandomStandardCard());
+      }
+      const randomSlot = Math.floor(Math.random() * 5);
+      newPulled.splice(randomSlot, 0, goldenCard);
+    } else {
+      for (let i = 0; i < packSize; i++) {
+        newPulled.push(getRandomCard());
+      }
     }
 
     // Capture snapshot of currently owned cards BEFORE background DB addition to detect duplicates
@@ -111,7 +146,7 @@ export const PackOpener: React.FC<PackOpenerProps> = ({
     // 1. INSTANT ANIMATION & SOUND (0ms lag on click)
     playPackTearSound();
     setPulledCards(newPulled);
-    setRevealedCards(new Array(packCardCount).fill(false));
+    setRevealedCards(new Array(packSize).fill(false));
     setSelectedCardIndex(0);
 
     // Phase 1: Physical Sliced Tear (Top cap breaks off instantly)
@@ -133,7 +168,7 @@ export const PackOpener: React.FC<PackOpenerProps> = ({
     // 2. ASYNC BACKGROUND SYNC (completely decoupled from UI)
     if (onOpenUserPack) {
       setTimeout(() => {
-        onOpenUserPack(currentPackType, newPulled).catch((err) => {
+        onOpenUserPack(packTypeToDeduct, newPulled).catch((err) => {
           console.error('Error in background pack deduction:', err);
         });
       }, 0);
@@ -214,12 +249,12 @@ export const PackOpener: React.FC<PackOpenerProps> = ({
     const isMobile = windowWidth < 640;
     const isTablet = windowWidth < 1024;
 
-    if (packCardCount === 1) {
+    if (packSize === 1) {
       if (isSmallMobile) return 0.82;
       if (isMobile) return 0.95;
       return 1.15;
     }
-    if (packCardCount === 3) {
+    if (packSize === 3) {
       if (isSmallMobile) return 0.52;
       if (isMobile) return 0.65;
       if (isTablet) return 0.78;
@@ -230,7 +265,7 @@ export const PackOpener: React.FC<PackOpenerProps> = ({
     if (isMobile) return 0.52;
     if (isTablet) return 0.62;
     return 0.72;
-  }, [windowWidth, packCardCount]);
+  }, [windowWidth, packSize]);
 
   return (
     <div className="w-full max-w-6xl mx-auto flex flex-col items-center justify-center py-2 relative my-auto animate-in fade-in duration-300">
@@ -298,16 +333,16 @@ export const PackOpener: React.FC<PackOpenerProps> = ({
                 <div className="flex flex-col items-center gap-2 pt-1">
                   <div className="flex items-center justify-center gap-2">
                     {[
-                      { count: 1, type: 'pack_1' as const, label: '1 Carta', qty: userPacks?.pack_1 || 0 },
-                      { count: 3, type: 'pack_3' as const, label: '3 Cartas', qty: userPacks?.pack_3 || 0 },
-                      { count: 5, type: 'pack_5' as const, label: '5 Cartas', qty: userPacks?.pack_5 || 0 },
+                      { size: 1 as const, label: '1 Carta', qty: userPacks?.pack_1 || 0 },
+                      { size: 3 as const, label: '3 Cartas', qty: userPacks?.pack_3 || 0 },
+                      { size: 5 as const, label: '5 Cartas', qty: pack5CombinedCount },
                     ].map((item) => (
                       <button
-                        key={item.count}
+                        key={item.size}
                         type="button"
-                        onClick={() => setPackCardCount(item.count)}
-                        className={`px-3 py-2 rounded-xl text-xs font-black transition-all border flex flex-col items-center gap-0.5 cursor-pointer ${
-                          packCardCount === item.count
+                        onClick={() => setPackSize(item.size)}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all border flex flex-col items-center gap-0.5 cursor-pointer ${
+                          packSize === item.size
                             ? 'bg-[#F50B8C] text-white border-[#ff6ebb] shadow-md scale-105'
                             : 'bg-[#290A30] text-[#B894B3] border-[#610F4E] hover:border-[#F50B8C]/50 hover:text-[#F9F1F9]'
                         }`}
@@ -317,13 +352,13 @@ export const PackOpener: React.FC<PackOpenerProps> = ({
                           <span
                             className={`text-[9px] font-mono font-bold px-1.5 py-0.2 rounded-full ${
                               item.qty > 0
-                                ? packCardCount === item.count
-                                ? 'bg-black/30 text-white'
-                                : 'bg-emerald-950/80 text-emerald-300 border border-emerald-500/40'
-                              : 'bg-slate-900/60 text-slate-400'
+                                ? packSize === item.size
+                                  ? 'bg-black/30 text-white'
+                                  : 'bg-emerald-950/80 text-emerald-300 border border-emerald-500/40'
+                                : 'bg-slate-900/60 text-slate-400'
                             }`}
                           >
-                            {item.qty} {item.qty === 1 ? 'disp.' : 'disp.'}
+                            {item.qty} disp.
                           </span>
                         )}
                       </button>
@@ -332,7 +367,7 @@ export const PackOpener: React.FC<PackOpenerProps> = ({
 
                   {userProfile && availablePackCount <= 0 && (
                     <span className="text-[11px] text-amber-400 font-semibold bg-amber-950/60 border border-amber-500/40 px-3 py-1 rounded-full">
-                      ⚠️ No tienes sobres disponibles de {packCardCount} {packCardCount === 1 ? 'carta' : 'cartas'}
+                      ⚠️ No tienes sobres disponibles de {packSize} {packSize === 1 ? 'carta' : 'cartas'}
                     </span>
                   )}
 

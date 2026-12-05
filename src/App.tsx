@@ -45,7 +45,7 @@ export function App() {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [userOwnedCardIds, setUserOwnedCardIds] = useState<Set<string>>(new Set());
   const [userCardsMap, setUserCardsMap] = useState<Map<string, number>>(new Map());
-  const [userPacks, setUserPacks] = useState<UserPacksCount>({ pack_1: 0, pack_3: 0, pack_5: 0 });
+  const [userPacks, setUserPacks] = useState<UserPacksCount>({ pack_1: 0, pack_3: 0, pack_5: 0, pack_golden: 0 });
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [isDuplicateModalOpen, setIsDuplicateModalOpen] = useState(false);
   const [isRedeemModalOpen, setIsRedeemModalOpen] = useState(false);
@@ -120,7 +120,7 @@ export function App() {
         setUserProfile(null);
         setUserCardsMap(new Map());
         setUserOwnedCardIds(new Set());
-        setUserPacks({ pack_1: 0, pack_3: 0, pack_5: 0 });
+        setUserPacks({ pack_1: 0, pack_3: 0, pack_5: 0, pack_golden: 0 });
       }
     });
 
@@ -241,12 +241,12 @@ export function App() {
     await signOutUser();
     setUserProfile(null);
     setUserOwnedCardIds(new Set());
-    setUserPacks({ pack_1: 0, pack_3: 0, pack_5: 0 });
+    setUserPacks({ pack_1: 0, pack_3: 0, pack_5: 0, pack_golden: 0 });
   };
 
   // Open User Pack Handler (deducts pack from Supabase and adds cards to user_cards)
   const handleOpenUserPack = async (
-    packType: 'pack_1' | 'pack_3' | 'pack_5',
+    packType: 'pack_1' | 'pack_3' | 'pack_5' | 'pack_golden',
     pulledCards: CardData[]
   ): Promise<boolean> => {
     if (!userProfile?.id) return false;
