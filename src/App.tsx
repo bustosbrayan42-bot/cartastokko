@@ -10,6 +10,7 @@ import { RarityShowcaseSlider } from './components/RarityShowcaseSlider';
 import { Home } from './components/Home';
 import { PoliciesView } from './components/PoliciesView';
 import { SparkleStarsBackground } from './components/SparkleStarsBackground';
+import { ChristmasOverlay } from './components/ChristmasOverlay';
 import { setSoundEnabled } from './utils/soundEffects';
 import { fetchCardsFromSupabase, supabase, rowToCard } from './utils/supabaseClient';
 import { supabaseAuth } from './utils/authSupabaseClient';
@@ -490,6 +491,7 @@ const getInitialTab = (): TabType => {
     }`}>
       {/* Background Sparkles & Twinkling Stars across all views */}
       <SparkleStarsBackground />
+      <ChristmasOverlay />
 
       {/* Top Navbar */}
       <Navbar
