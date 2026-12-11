@@ -75,7 +75,7 @@ export const DailyLoginView: React.FC<DailyLoginViewProps> = ({
   const [requestSuccess, setRequestSuccess] = useState<boolean>(false);
   const [requestError, setRequestError] = useState<string | null>(null);
 
-  const DISCORD_WEBHOOK_URL = 'https://discord.com/api/webhooks/1569198767033286749/vFW4RtOIWFyYRl4C1XR3lretG4uk-Whf9vRS1jqixNXbqTlsLiJLz9rPrddJMQojQyB2';
+  const WEBHOOK_PROXY_URL = 'https://przzwhwkiqjsjimfnmgy.supabase.co/functions/v1/send-discord-webhook';
 
   const handleSendDiscordRequest = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -93,61 +93,25 @@ export const DailyLoginView: React.FC<DailyLoginViewProps> = ({
         ? `@${userProfile.display_name} (${userProfile.username || ''})`
         : 'No conectado en Twitch';
 
-      const payload = {
-        content: '👑 **¡Nueva Solicitud de TokkiiPass Premium recibida!**',
-        embeds: [
-          {
-            title: '👑 Solicitud de Membresía: TokkiiPass Premium',
-            description: 'Un usuario ha solicitado la membresía oficial **TokkiiPass Premium (30 Días)** mediante la plataforma web.',
-            color: 16763904, // Dorado / Amber #FFD700
-            fields: [
-              {
-                name: '💬 Usuario de Discord para Contactar',
-                value: `**${cleanDiscord}**`,
-                inline: true
-              },
-              {
-                name: '🎮 Usuario en Web / Twitch',
-                value: twitchUserLabel,
-                inline: true
-              },
-              {
-                name: '💰 Valor de Membresía',
-                value: '$2 USD (Oferta de Lanzamiento)',
-                inline: true
-              },
-              {
-                name: '⏳ Duración',
-                value: '30 Días Continuos',
-                inline: true
-              },
-              {
-                name: '📌 Instrucciones para el Staff',
-                value: 'Enviar mensaje directo o solicitud de amistad en Discord al usuario para acordar medio de pago (o conversión de moneda local) y realizar la activación manual.',
-                inline: false
-              }
-            ],
-            footer: {
-              text: 'EvilTokkii TCG • Sistema Oficial de Membresías'
-            },
-            timestamp: new Date().toISOString()
-          }
-        ]
-      };
-
-      const res = await fetch(DISCORD_WEBHOOK_URL, {
+      const res = await fetch(WEBHOOK_PROXY_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({
+          type: 'tokkiipass',
+          discordUsername: cleanDiscord,
+          twitchUserLabel,
+          website: '',
+        }),
       });
 
       if (!res.ok) {
-        throw new Error(`Error al contactar con Discord (Status: ${res.status})`);
+        const errPayload = await res.json().catch(() => null);
+        throw new Error(errPayload?.error || `Error al enviar solicitud (Status: ${res.status})`);
       }
 
       setRequestSuccess(true);
     } catch (err: any) {
-      console.error('Error enviando webhook de Discord:', err);
+      console.error('Error enviando solicitud TokkiiPass:', err);
       setRequestError(err.message || 'Hubo un error al enviar la solicitud. Por favor intenta de nuevo.');
     } finally {
       setIsSubmittingRequest(false);
